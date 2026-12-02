@@ -19,6 +19,7 @@
 <div class="metric"><small>EPISODES</small><strong id="episodes">0</strong></div><div class="metric"><small>GAMES PLAYED</small><strong id="games">0</strong></div><div class="metric"><small>AI WIN RATE</small><strong id="winrate">0%</strong></div><div class="metric"><small>WINS / LOSSES</small><strong id="wl">0 / 0</strong></div><div class="metric"><small>AVG REWARD</small><strong id="avg">0.0</strong></div><div class="metric"><small>EPSILON</small><strong id="epsilon">1.000</strong></div></div>
 <div class="field"><label>Training speed <b id="speedText">300 episodes/s</b></label><input id="speed" type="range" min="25" max="2000" step="25" value="300"></div>
 <div class="field"><label>Opponent difficulty <b id="diffText">Expert · 92%</b></label><input id="difficulty" type="range" min="55" max="100" value="92"></div>
+<div class="field"><label>Ball speed <b id="ballSpeedText">1.0×</b></label><input id="ballSpeed" type="range" min="50" max="300" step="10" value="100"><div class="hint">Increase the ball speed to make interception harder. Applies to training and live matches.</div></div>
 <div class="controls"><button class="btn primary" id="start">▶ Start training</button><button class="btn" id="pause">Ⅱ Pause</button><button class="btn" id="resume">▶ Resume</button><button class="btn" id="watch">◎ Watch AI</button><button class="btn" id="play">⌖ Play against AI</button></div>
 <div class="controls"><button class="btn" id="reset">↻ Reset stats</button><button class="btn danger" id="resetAI">Reset AI model</button><button class="btn" id="save">Save model</button><button class="btn" id="load">Load model</button></div>
 <div class="bar"><i id="progress"></i></div><div class="gamefoot"><span id="progressText">Training milestone · 0%</span><span id="rate">0 ep/s</span></div><p class="hint">Play mode: move your right paddle with your finger/mouse over the game field, or use ↑ / ↓. Training runs headlessly in accelerated batches while the preview shows the current greedy policy.</p></div>
@@ -36,7 +37,7 @@ const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('
 const W=900,H=500,PH=92,PW=12,R=8,MAX_SCORE=5,STORAGE_KEY='neuralPongModelV2';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rand=(a,b)=>Math.random()*(b-a)+a;
 let Q={},epsilon=1,alpha=.14,gamma=.96,episodes=0,games=0,wins=0,losses=0,totalReward=0;
-let training=false,mode='idle',difficulty=.92,rate=0,lastTime=performance.now(),accumulator=0,lastUi=0;
+let training=false,mode='idle',difficulty=.92,ballSpeed=1,rate=0,lastTime=performance.now(),accumulator=0,lastUi=0;
 let rewards=[],outcomes=[],lengths=[],rewardTotal=0,stepCount=0,visual=null,raf=0,keys={},lastTrainTime=performance.now(),lastRateTime=performance.now(),lastRateEpisodes=0;
 const newBall=dir=>({x:W/2,y:H/2,vx:dir*rand(4.5,6),vy:rand(-3.5,3.5)});
 function predictY(b,x){if(Math.abs(b.vx)<.001)return H/2;const t=(x-b.x)/b.vx;if(t<0)return b.y;let y=b.y+b.vy*t;const period=2*(H-R);y=((y-R)%period+period)%period+R;return y>H-R?2*(H-R)-y:y}
@@ -54,14 +55,14 @@ function trainEpisode(){
  const g=makeGame();let s=getState(g.ball,g.left),a=choose(s,true),ret=0,hits=0;
  while(g.ls<MAX_SCORE&&g.rs<MAX_SCORE&&g.steps<7000){
   g.steps++;g.left=movePaddle(g.left,a);g.right=expertMove(g.ball,g.right);
-  const b=g.ball,oldDist=Math.abs(predictY(b,38)-g.left);b.x+=b.vx;b.y+=b.vy;
+  const b=g.ball,oldDist=Math.abs(predictY(b,38)-g.left),previousX=b.x;b.x+=b.vx*ballSpeed;b.y+=b.vy*ballSpeed;
   if(b.y<R||b.y>H-R){b.y=clamp(b.y,R,H-R);b.vy=-b.vy}
   let reward=-.003,terminal=false,event='';
-  if(b.vx<0&&b.x<=44&&b.x>=25){
+  if(b.vx<0&&previousX>=44&&b.x<=44){
    if(Math.abs(b.y-g.left)<PH/2+R){b.x=44;b.vx=Math.abs(b.vx)*1.025;b.vy=clamp(b.vy+(b.y-g.left)*.075,-8,8);reward+=10;hits++;event='Return +10'}
    else if(b.x<25){g.rs++;reward-=50;terminal=true;event='Miss −50'}
   }
-  if(b.vx>0&&b.x>=W-44&&b.x<=W-25&&Math.abs(b.y-g.right)<PH/2+R){b.x=W-44;b.vx=-Math.abs(b.vx)*1.018;b.vy=clamp(b.vy+(b.y-g.right)*.065,-7,7)}
+  if(b.vx>0&&previousX<=W-44&&b.x>=W-44&&Math.abs(b.y-g.right)<PH/2+R){b.x=W-44;b.vx=-Math.abs(b.vx)*1.018;b.vy=clamp(b.vy+(b.y-g.right)*.065,-7,7)}
   if(b.x<0){g.rs++;reward-=50;terminal=true;event='Point conceded −50'}
   if(b.x>W){g.ls++;reward+=50;terminal=true;event='Point scored +50'}
   const ns=getState(b,g.left),na=choose(ns,true),q=values(key(s));
@@ -91,11 +92,11 @@ function visualStep(dt){
  if(!visual)makeVisualFrame();const g=visual;let b=g.ball,action;
  if(mode==='play'){action=choose(getState(b,g.left),false);const target=playerY===null?g.right:playerY;g.right=clamp(target,PH/2,H-PH/2)}
  else{action=choose(getState(b,g.left),false);g.right=expertMove(b,g.right)}
- g.left=movePaddle(g.left,action,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;
+ g.left=movePaddle(g.left,action,dt);const previousX=b.x;b.x+=b.vx*dt*ballSpeed;b.y+=b.vy*dt*ballSpeed;
  if(b.y<R||b.y>H-R){b.y=clamp(b.y,R,H-R);b.vy=-b.vy}
  let event='';
- if(b.vx<0&&b.x<=44){if(Math.abs(b.y-g.left)<PH/2+R){b.x=44;b.vx=Math.abs(b.vx)*1.025;b.vy=clamp(b.vy+(b.y-g.left)*.075,-8,8);event='Return · +10 reward'}else if(b.x<25){g.rs++;b=newBall(1);visual.ball=b;event='Miss · −50 penalty'}}
- if(b.vx>0&&b.x>=W-44){if(Math.abs(b.y-g.right)<PH/2+R){b.x=W-44;b.vx=-Math.abs(b.vx)*1.018;b.vy=clamp(b.vy+(b.y-g.right)*.065,-7,7)}else if(b.x>W-25){g.ls++;b=newBall(-1);visual.ball=b;event=mode==='play'?'Player missed':'Point scored · +50 reward'}}
+ if(b.vx<0&&previousX>=44&&b.x<=44){if(Math.abs(b.y-g.left)<PH/2+R){b.x=44;b.vx=Math.abs(b.vx)*1.025;b.vy=clamp(b.vy+(b.y-g.left)*.075,-8,8);event='Return · +10 reward'}else if(b.x<25){g.rs++;b=newBall(1);visual.ball=b;event='Miss · −50 penalty'}}
+ if(b.vx>0&&previousX<=W-44&&b.x>=W-44){if(Math.abs(b.y-g.right)<PH/2+R){b.x=W-44;b.vx=-Math.abs(b.vx)*1.018;b.vy=clamp(b.vy+(b.y-g.right)*.065,-7,7)}else if(b.x>W-25){g.ls++;b=newBall(-1);visual.ball=b;event=mode==='play'?'Player missed':'Point scored · +50 reward'}}
  if(b.x<0){g.rs++;visual.ball=newBall(1);event='Miss · −50 penalty'}if(b.x>W){g.ls++;visual.ball=newBall(-1);event='Point scored · +50 reward'}
  if(g.ls>=MAX_SCORE||g.rs>=MAX_SCORE){const winner=g.ls>=MAX_SCORE?'AI':'opponent';event='New match · '+winner+' won';visual=makeGame();}
  if(event){$('rewardEvent').textContent=event;$('agentDecision').textContent='Decision: '+(action===0?'move up':action===1?'hold':'move down');}
@@ -117,6 +118,7 @@ function load(){try{const raw=localStorage.getItem(STORAGE_KEY);if(!raw)throw Er
 $('start').onclick=startTraining;$('pause').onclick=pause;$('resume').onclick=startTraining;$('watch').onclick=watch;$('play').onclick=play;$('reset').onclick=resetStats;$('resetAI').onclick=resetModel;$('save').onclick=save;$('load').onclick=load;
 $('speed').oninput=function(){$('speedText').textContent=Number(this.value).toLocaleString()+' episodes/s'};
 $('difficulty').oninput=function(){difficulty=Number(this.value)/100;$('diffText').textContent=(difficulty>.9?'Expert':difficulty>.75?'Hard':'Moderate')+' · '+this.value+'%';$('difficultyText').textContent='Predictive · '+this.value+'% response'};
+$('ballSpeed').oninput=function(){ballSpeed=Number(this.value)/100;$('ballSpeedText').textContent=ballSpeed.toFixed(1)+'×';log('Ball speed set to '+ballSpeed.toFixed(1)+'×. The setting affects training and live matches.')};
 canvas.addEventListener('pointermove',e=>{if(mode!=='play')return;const r=canvas.getBoundingClientRect();playerY=clamp((e.clientY-r.top)/r.height*H,PH/2,H-PH/2)});
 window.addEventListener('keydown',e=>{if(mode==='play'&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();playerY=clamp((playerY??H/2)+(e.key==='ArrowUp'?-30:30),PH/2,H-PH/2)}});
 window.addEventListener('beforeunload',()=>{if(training)try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:2,Q,epsilon,episodes,games,wins,losses,totalReward,rewards,outcomes,lengths}))}catch(e){}});
