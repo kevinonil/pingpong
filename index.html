@@ -88,7 +88,7 @@ function draw(){ctx.clearRect(0,0,W,H);ctx.fillStyle='#080e19';ctx.fillRect(0,0,
 }
 function makeVisualFrame(){visual=makeGame();$('mode').textContent='TRAINING PREVIEW'}
 function visualStep(dt){
- if(!visual)makeVisualFrame();const g=visual,b=g.ball;let action;
+ if(!visual)makeVisualFrame();const g=visual;let b=g.ball,action;
  if(mode==='play'){action=choose(getState(b,g.left),false);const target=playerY===null?g.right:playerY;g.right=clamp(target,PH/2,H-PH/2)}
  else{action=choose(getState(b,g.left),false);g.right=expertMove(b,g.right)}
  g.left=movePaddle(g.left,action,dt);b.x+=b.vx*dt;b.y+=b.vy*dt;
@@ -97,7 +97,7 @@ function visualStep(dt){
  if(b.vx<0&&b.x<=44){if(Math.abs(b.y-g.left)<PH/2+R){b.x=44;b.vx=Math.abs(b.vx)*1.025;b.vy=clamp(b.vy+(b.y-g.left)*.075,-8,8);event='Return · +10 reward'}else if(b.x<25){g.rs++;b=newBall(1);visual.ball=b;event='Miss · −50 penalty'}}
  if(b.vx>0&&b.x>=W-44){if(Math.abs(b.y-g.right)<PH/2+R){b.x=W-44;b.vx=-Math.abs(b.vx)*1.018;b.vy=clamp(b.vy+(b.y-g.right)*.065,-7,7)}else if(b.x>W-25){g.ls++;b=newBall(-1);visual.ball=b;event=mode==='play'?'Player missed':'Point scored · +50 reward'}}
  if(b.x<0){g.rs++;visual.ball=newBall(1);event='Miss · −50 penalty'}if(b.x>W){g.ls++;visual.ball=newBall(-1);event='Point scored · +50 reward'}
- if(g.ls>=MAX_SCORE||g.rs>=MAX_SCORE){g.ls=0;g.rs=0;visual=makeGame();event='New match · '+(g.ls>=MAX_SCORE?'AI':'opponent')+' won'}
+ if(g.ls>=MAX_SCORE||g.rs>=MAX_SCORE){const winner=g.ls>=MAX_SCORE?'AI':'opponent';event='New match · '+winner+' won';visual=makeGame();}
  if(event){$('rewardEvent').textContent=event;$('agentDecision').textContent='Decision: '+(action===0?'move up':action===1?'hold':'move down');}
 }
 let playerY=null;
