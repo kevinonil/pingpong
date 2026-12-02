@@ -37,7 +37,7 @@ const W=900,H=500,PH=92,PW=12,R=8,MAX_SCORE=5,STORAGE_KEY='neuralPongModelV2';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rand=(a,b)=>Math.random()*(b-a)+a;
 let Q={},epsilon=1,alpha=.14,gamma=.96,episodes=0,games=0,wins=0,losses=0,totalReward=0;
 let training=false,mode='idle',difficulty=.92,rate=0,lastTime=performance.now(),accumulator=0,lastUi=0;
-let rewards=[],outcomes=[],lengths=[],rewardTotal=0,stepCount=0,visual=null,raf=0,keys={};
+let rewards=[],outcomes=[],lengths=[],rewardTotal=0,stepCount=0,visual=null,raf=0,keys={},lastTrainTime=performance.now(),lastRateTime=performance.now(),lastRateEpisodes=0;
 const newBall=dir=>({x:W/2,y:H/2,vx:dir*rand(4.5,6),vy:rand(-3.5,3.5)});
 function predictY(b,x){if(Math.abs(b.vx)<.001)return H/2;const t=(x-b.x)/b.vx;if(t<0)return b.y;let y=b.y+b.vy*t;const period=2*(H-R);y=((y-R)%period+period)%period+R;return y>H-R?2*(H-R)-y:y}
 function getState(b,p){const toward=b.vx<0,inter=toward?predictY(b,38):b.y;return [
@@ -102,11 +102,11 @@ function visualStep(dt){
 }
 let playerY=null;
 function loop(now){const dt=Math.min(2.5,(now-lastTime)/16.667);lastTime=now;
- if(training){accumulator+=Math.max(0,now-lastUi)/1000*Number($('speed').value);lastUi=now;let count=Math.min(40,Math.floor(accumulator));if(count>0){trainBatch(count);accumulator-=count}}
+ if(training){accumulator+=Math.max(0,now-lastTrainTime)/1000*Number($('speed').value);lastTrainTime=now;let count=Math.min(40,Math.floor(accumulator));if(count>0){trainBatch(count);accumulator-=count}}
  if(mode==='watch'||mode==='play'||training){visualStep(dt);draw()}
- if(now-lastUi>400){updateUI();lastUi=now}
+ if(now-lastUi>400){rate=(episodes-lastRateEpisodes)/Math.max(.001,(now-lastRateTime)/1000);lastRateEpisodes=episodes;lastRateTime=now;updateUI();lastUi=now}
  raf=requestAnimationFrame(loop)}
-function startTraining(){if(training)return;mode='training';training=true;lastTime=performance.now();lastUi=lastTime;log('Training started. Q-learning updates are being applied to the live Q-table.');updateUI()}
+function startTraining(){if(training)return;mode='training';training=true;lastTime=performance.now();lastTrainTime=lastTime;lastUi=lastTime;lastRateTime=lastTime;lastRateEpisodes=episodes;log('Training started. Q-learning updates are being applied to the live Q-table.');updateUI()}
 function pause(){stopTraining();if(mode==='training')mode='idle';log('Training paused. Learned Q-values retained.');updateUI()}
 function watch(){stopTraining();mode='watch';makeVisualFrame();log('Watch mode: greedy policy controls the left paddle; no learning updates are made in this evaluation.');updateUI()}
 function play(){stopTraining();mode='play';makeVisualFrame();playerY=H/2;log('Player mode: control the right paddle with touch, mouse, or arrow keys.');updateUI()}
