@@ -1,47 +1,32 @@
 # Neural Pong — Reinforcement Learning Lab
 
-A browser-based 2D Pong environment with a tabular Q-learning agent on the left and a predictive computer opponent on the right. The project is dependency-free: HTML5 Canvas and vanilla JavaScript.
+A dependency-free browser Pong environment with a tabular Q-learning agent on the left and a predictive computer opponent on the right. It uses HTML5 Canvas and vanilla JavaScript; no build step, API key, or package installation is required.
 
 ## Run locally
 
 1. Download or clone this repository.
 2. Open `index.html` in a modern browser.
-3. Press **Start training**. No server, package installation, API key, or build step is required.
-
-For local static hosting, you can also run:
-
-```bash
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000`.
+3. Press **Start training**. For local static hosting, run `python -m http.server 8000` and open `http://localhost:8000`.
 
 ## Deploy with GitHub Pages
 
-1. Open the repository's **Settings → Pages**.
-2. Under **Build and deployment**, choose **Deploy from a branch**.
-3. Select branch **main** and folder **/(root)**, then save.
-4. Wait for the Pages deployment to finish. The site will be published at the repository's GitHub Pages address.
+In **Settings → Pages**, choose **Deploy from a branch**, select `main` (or the feature branch after merging) and `/(root)`, then save.
 
-## How learning works
+## Learning implementation
 
-- **Environment:** each training episode simulates a complete match to five points. Training runs headlessly in batches; Watch AI renders the current greedy policy.
-- **Agent:** tabular Q-learning with an epsilon-greedy action policy. The discretized state includes ball height, predicted interception region, vertical ball velocity, paddle position, and ball direction. Actions move the paddle up, hold it, or move it down.
-- **Update:** Q(s,a) ← Q(s,a) + α[r + γ max Q(s',a') − Q(s,a)]. Terminal transitions do not bootstrap.
-- **Rewards:** +10 for a successful return, +50 for scoring a point, −50 for conceding a point, and a small per-step cost to encourage efficient play.
-- **Opponent:** tracks the ball's reflected trajectory and moves toward the predicted intercept, with adjustable reaction accuracy and movement speed.
-- **Persistence:** Save model stores the Q-table and training counters in browser localStorage. Load model restores them in the same browser profile.
+- **Algorithm:** online tabular Q-learning with epsilon-greedy exploration and terminal-aware TD updates: Q(s,a) ← Q(s,a) + α[r + γ max Q(s',a') − Q(s,a)].
+- **State:** discretized ball horizontal/vertical position, predicted interception region, vertical velocity, paddle position, and direction of travel.
+- **Actions:** move up, hold, or move down.
+- **Rewards:** +10 for returning the ball, +50 for scoring, −50 for conceding a point, a small time cost, and bounded potential-based shaping when movement reduces interception error.
+- **Episodes:** each training episode is a simulated match to five points. Episodes are simulated in batches independently of the rendered preview, so training can run faster than real time.
+- **Opponent:** predicts reflected ball trajectories, with adjustable movement response and targeting error.
+- **Evaluation:** Watch AI renders the current greedy policy without changing Q-values. Play against AI lets the user control the right paddle by touch/mouse or arrow keys.
+- **Persistence:** Save model stores the Q-table, exploration state, counters, and recent chart history in browser localStorage. Load model restores them in that browser profile.
 
-## Dashboard controls
+## Dashboard
 
-- **Start / Pause / Resume:** control accelerated batch training.
-- **Watch AI:** pause training and render the current greedy policy in the game view.
-- **Reset stats:** clear counters and charts while retaining the learned Q-table.
-- **Reset model:** erase the Q-table and reset training counters.
-- **Save / Load model:** persist and restore the model in browser storage.
-- **Training speed:** changes the batch size used for accelerated training.
-- **Opponent difficulty:** adjusts the expert opponent's movement speed and targeting error.
+Start, Pause, Resume, Watch AI, Play against AI, Reset stats, Reset AI model, Save model, and Load model controls are provided. Training speed controls the requested simulation throughput (the browser's CPU and frame budget can limit achieved episodes/s). The opponent difficulty slider affects the predictive opponent. Charts and telemetry are based on completed simulated training episodes, not fabricated UI values.
 
 ## Notes
 
-This is a genuine online Q-learning implementation, not a scripted left-side policy. A fresh model begins with an empty Q-table and explores actions. Learning quality depends on training time, reward design, state discretization, and opponent difficulty; beating the expert is not guaranteed after a fixed episode count. Training statistics are generated from simulated matches. The rendered Watch AI match is a visualization/evaluation mode and does not itself update the Q-table.
+A fresh model starts with an empty Q-table and epsilon = 1.0. Reward feedback changes Q-values through the TD update; this is genuine reinforcement learning rather than a scripted left-side policy. Training outcomes depend on the discretization, opponent settings, browser performance, and training duration. Beating the expert is not guaranteed at a fixed episode count. Training statistics are separate from the Watch AI evaluation match.
